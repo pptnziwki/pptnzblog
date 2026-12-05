@@ -230,35 +230,14 @@ struct NewsView: View {
         }
     }
 
-    /// 직접 추가한 일정만 밀거나 길게 눌러서 수정·삭제할 수 있다.
-    @ViewBuilder
+    /// 직접 추가한 일정에만 수정·삭제 버튼이 붙는다.
     private func row(_ item: NewsItem) -> some View {
-        let view = NewsRowView(item: item) {
-            if let url = item.linkURL { openURL(url) }
-        }
-        if item.isManual {
-            view
-                .swipeActions(edge: .trailing, allowsFullSwipe: false) { manualActions(item) }
-                .contextMenu { manualActions(item) }
-        } else {
-            view
-        }
-    }
-
-    @ViewBuilder
-    private func manualActions(_ item: NewsItem) -> some View {
-        Button {
-            deletingItem = item
-        } label: {
-            Label("삭제", systemImage: "trash")
-        }
-        .tint(.red)
-        Button {
-            editingItem = item
-        } label: {
-            Label("수정", systemImage: "pencil")
-        }
-        .tint(Color.pptnzTeal)
+        NewsRowView(
+            item: item,
+            onTapLink: { if let url = item.linkURL { openURL(url) } },
+            onEdit: item.isManual ? { editingItem = item } : nil,
+            onDelete: item.isManual ? { deletingItem = item } : nil
+        )
     }
 
     private func toggleYear(_ year: Int) {
@@ -324,6 +303,9 @@ struct NewsView: View {
 struct NewsRowView: View {
     let item: NewsItem
     let onTapLink: () -> Void
+    /// 직접 추가한 일정을 NEWS 목록에서 볼 때만 넘어온다.
+    var onEdit: (() -> Void)? = nil
+    var onDelete: (() -> Void)? = nil
     @ObservedObject private var attended = AttendedStore.shared
 
     var body: some View {
@@ -354,6 +336,19 @@ struct NewsRowView: View {
         .accessibilityValue(isAttended ? "선택됨" : "선택 안 됨")
     }
 
+    private func manualButton(_ systemImage: String, color: Color, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(color)
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(color.opacity(0.15)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(label)
+    }
+
     private var rowContent: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
@@ -370,6 +365,12 @@ struct NewsRowView: View {
                     Text("직접 추가")
                         .font(.caption2)
                         .foregroundStyle(Color.pptnzCoral)
+                }
+                if let onEdit {
+                    manualButton("pencil", color: .pptnzSkyText, label: "수정", action: onEdit)
+                }
+                if let onDelete {
+                    manualButton("trash", color: .pptnzCoral, label: "삭제", action: onDelete)
                 }
                 Spacer(minLength: 0)
                 if item.linkURL != nil {

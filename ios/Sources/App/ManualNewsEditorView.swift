@@ -57,7 +57,13 @@ struct ManualNewsEditorView: View {
                 }
 
                 Section("일정 이름") {
-                    TextField("예: 대학 축제 공연", text: $name, axis: .vertical)
+                    // 예시 문구가 한 줄에 다 보이도록 placeholder만 작게 쓴다.
+                    TextField(
+                        "일정 이름",
+                        text: $name,
+                        prompt: Text("ex. 2026 PEPPERTONES CONCERT 'OVERDRIVE'").font(.footnote),
+                        axis: .vertical
+                    )
                         .lineLimit(1...4)
                 }
 
