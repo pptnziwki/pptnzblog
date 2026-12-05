@@ -33,9 +33,12 @@ struct NewsView: View {
     @State private var items: [NewsItem] = []
     @State private var isLoading = false
     @State private var loadError: String?
-    @State private var expandedYears: Set<Int> = []
-    @State private var didSetInitialExpansion = false  // 처음 한 번만 전체 펼침 상태로 시작
+    @State private var collapsedYears: Set<Int> = []  // 기본은 모두 펼침
     @State private var filter: NewsFilter = .all
+    @State private var isAdding = false
+    @State private var editingItem: NewsItem?
+    @State private var deletingItem: NewsItem?
+    @ObservedObject private var manual = ManualNewsStore.shared
     @Environment(\.openURL) private var openURL
 
     private var isSearching: Bool { !searchText.isEmpty }
@@ -43,8 +46,11 @@ struct NewsView: View {
     /// 검색이나 태그 필터가 걸려 있으면 접힌 연도에 있는 결과도 보이도록 항상 펼친다.
     private var forcesExpansion: Bool { isSearching || filter != .all }
 
+    /// 사이트에서 가져온 소식 + 직접 추가한 일정.
+    private var allItems: [NewsItem] { items + manual.items }
+
     private var filteredItems: [NewsItem] {
-        let tagFiltered = items.filter { filter.matches($0) }
+        let tagFiltered = allItems.filter { filter.matches($0) }
         guard isSearching else { return tagFiltered }
         return tagFiltered.filter {
             $0.content.localizedCaseInsensitiveContains(searchText)
@@ -66,13 +72,35 @@ struct NewsView: View {
     var body: some View {
         content
         .safeAreaInset(edge: .top, spacing: 0) {
-            if !items.isEmpty {
+            if !allItems.isEmpty {
                 filterBar
             }
         }
         .background(Color.pptnzBackground)
         .refreshable { await load() }
         .task { await load() }
+        .sheet(isPresented: $isAdding) {
+            ManualNewsEditorView(onSave: save)
+        }
+        .sheet(item: $editingItem) { item in
+            ManualNewsEditorView(original: item, onSave: save)
+        }
+        .alert("이 일정을 삭제할까요?", isPresented: Binding(
+            get: { deletingItem != nil },
+            set: { if !$0 { deletingItem = nil } }
+        ), presenting: deletingItem) { item in
+            Button("삭제", role: .destructive) { manual.delete(item) }
+            Button("취소", role: .cancel) {}
+        } message: { item in
+            Text(item.content)
+        }
+    }
+
+    private func save(_ item: NewsItem) {
+        manual.save(item)
+        // 방금 저장한 일정이 바로 보이도록 필터와 접힘을 푼다.
+        if !filter.matches(item) { filter = .all }
+        collapsedYears.remove(item.year)
     }
 
     /// 상단 태그 필터. 한 번에 하나만 선택한다.
@@ -113,9 +141,9 @@ struct NewsView: View {
     private var content: some View {
         ScrollViewReader { proxy in
             Group {
-                if items.isEmpty && isLoading {
+                if allItems.isEmpty && isLoading {
                     ProgressView("불러오는 중…")
-                } else if let loadError, items.isEmpty {
+                } else if let loadError, allItems.isEmpty {
                     ContentUnavailableView(
                         "소식을 불러오지 못했어요",
                         systemImage: "wifi.slash",
@@ -130,11 +158,12 @@ struct NewsView: View {
                         ContentUnavailableView("아직 소식이 없어요", systemImage: "newspaper")
                     }
                 } else {
-                    ZStack(alignment: .bottomTrailing) {
-                        list
-                        scrollButtons(proxy: proxy)
-                    }
+                    list
                 }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .bottomTrailing) {
+                floatingButtons(proxy: proxy)
             }
         }
     }
@@ -147,11 +176,9 @@ struct NewsView: View {
                 .id(Self.topAnchor)
             ForEach(groupedByYear, id: \.year) { group in
                 Section {
-                    if forcesExpansion || expandedYears.contains(group.year) {
+                    if forcesExpansion || !collapsedYears.contains(group.year) {
                         ForEach(group.items) { item in
-                            NewsRowView(item: item) {
-                                if let url = item.linkURL { openURL(url) }
-                            }
+                            row(item)
                         }
                     }
                 } header: {
@@ -163,7 +190,7 @@ struct NewsView: View {
                             Text(String(group.year) + "년")
                                 .foregroundStyle(Color.pptnzPink)
                             Spacer()
-                            Image(systemName: forcesExpansion || expandedYears.contains(group.year) ? "chevron.down" : "chevron.right")
+                            Image(systemName: forcesExpansion || !collapsedYears.contains(group.year) ? "chevron.down" : "chevron.right")
                                 .foregroundStyle(Color.pptnzPink)
                         }
                         .padding(.top, 6)
@@ -203,24 +230,60 @@ struct NewsView: View {
         }
     }
 
-    private func toggleYear(_ year: Int) {
-        if expandedYears.contains(year) {
-            expandedYears.remove(year)
+    /// 직접 추가한 일정만 밀거나 길게 눌러서 수정·삭제할 수 있다.
+    @ViewBuilder
+    private func row(_ item: NewsItem) -> some View {
+        let view = NewsRowView(item: item) {
+            if let url = item.linkURL { openURL(url) }
+        }
+        if item.isManual {
+            view
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) { manualActions(item) }
+                .contextMenu { manualActions(item) }
         } else {
-            expandedYears.insert(year)
+            view
+        }
+    }
+
+    @ViewBuilder
+    private func manualActions(_ item: NewsItem) -> some View {
+        Button {
+            deletingItem = item
+        } label: {
+            Label("삭제", systemImage: "trash")
+        }
+        .tint(.red)
+        Button {
+            editingItem = item
+        } label: {
+            Label("수정", systemImage: "pencil")
+        }
+        .tint(Color.pptnzTeal)
+    }
+
+    private func toggleYear(_ year: Int) {
+        if collapsedYears.contains(year) {
+            collapsedYears.remove(year)
+        } else {
+            collapsedYears.insert(year)
         }
     }
 
     private static let topAnchor = "newsTop"
     private static let bottomAnchor = "newsBottom"
 
-    private func scrollButtons(proxy: ScrollViewProxy) -> some View {
+    /// 우하단 버튼: 일정 추가는 항상, 위/아래 이동은 목록이 있을 때만.
+    private func floatingButtons(proxy: ScrollViewProxy) -> some View {
         VStack(spacing: 12) {
-            scrollButton(systemImage: "arrow.up") {
-                withAnimation { proxy.scrollTo(Self.topAnchor, anchor: .top) }
-            }
-            scrollButton(systemImage: "arrow.down") {
-                withAnimation { proxy.scrollTo(Self.bottomAnchor, anchor: .bottom) }
+            scrollButton(systemImage: "plus") { isAdding = true }
+                .accessibilityLabel("일정 추가")
+            if !filteredItems.isEmpty {
+                scrollButton(systemImage: "arrow.up") {
+                    withAnimation { proxy.scrollTo(Self.topAnchor, anchor: .top) }
+                }
+                scrollButton(systemImage: "arrow.down") {
+                    withAnimation { proxy.scrollTo(Self.bottomAnchor, anchor: .bottom) }
+                }
             }
         }
         .padding(.trailing, 16)
@@ -253,11 +316,6 @@ struct NewsView: View {
         }
         guard !items.isEmpty else { return }
 
-        // 처음 열었을 때는 모든 연도를 펼쳐둔다. (블로그와 같은 기본 상태)
-        if !didSetInitialExpansion {
-            expandedYears = Set(items.map(\.year))
-            didSetInitialExpansion = true
-        }
         // 사용자가 NEWS 탭에서 본 소식은 이후 백그라운드 새로고침이 "새 소식"으로 알리지 않게 기록한다.
         NewsNotifier.markSeen(items)
     }
@@ -308,6 +366,11 @@ struct NewsRowView: View {
                 Text(item.date)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if item.isManual {
+                    Text("직접 추가")
+                        .font(.caption2)
+                        .foregroundStyle(Color.pptnzCoral)
+                }
                 Spacer(minLength: 0)
                 if item.linkURL != nil {
                     Image(systemName: "link")

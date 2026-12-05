@@ -32,6 +32,23 @@ final class AttendedStore: ObservableObject {
         } else {
             items.append(item)
         }
+        persist()
+    }
+
+    /// 직접 추가한 일정이 수정됐을 때, 체크해둔 사본도 바꾼다.
+    func update(_ item: NewsItem) {
+        guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+        items[index] = item
+        persist()
+    }
+
+    func remove(id: String) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items.remove(at: index)
+        persist()
+    }
+
+    private func persist() {
         if let data = try? JSONEncoder().encode(items) {
             defaults?.set(data, forKey: defaultsKey)
         }

@@ -14,6 +14,11 @@ struct NewsItem: Identifiable, Codable, Hashable {
     /// 소식에 달려 있는 첫 번째 링크(예매처 등). 없으면 nil.
     let link: String?
 
+    static let manualIDPrefix = "manual-"
+
+    /// 사용자가 직접 추가한 일정인지.
+    var isManual: Bool { id.hasPrefix(Self.manualIDPrefix) }
+
     var yearLabel: String { "\(year)년" }
 
     /// "work & live"처럼 여러 태그가 묶여 있을 수 있어서 개별 태그로 나눈다.
