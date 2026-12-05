@@ -33,7 +33,7 @@ struct AnimatedGIFView: UIViewRepresentable {
         }
     }
 
-    private static func decodeFrames(from data: Data) -> (images: [UIImage], duration: Double) {
+    static func decodeFrames(from data: Data) -> (images: [UIImage], duration: Double) {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return ([], 0) }
         let count = CGImageSourceGetCount(source)
 

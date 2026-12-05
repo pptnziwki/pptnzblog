@@ -9,6 +9,7 @@ struct PostDetailView: View {
     @State private var showsAllComments = false
     @State private var shareItems: [Any]?
     @State private var showsTextPicker = false
+    @State private var imageViewer: ImageViewerRequest?
     @ObservedObject private var bookmarks = BookmarksStore.shared
 
     var body: some View {
@@ -77,6 +78,9 @@ struct PostDetailView: View {
             }
         }
         .task { await load() }
+        .fullScreenCover(item: $imageViewer) { request in
+            PostImageViewer(request: request)
+        }
         .sheet(isPresented: Binding(
             get: { shareItems != nil },
             set: { if !$0 { shareItems = nil } }
@@ -142,6 +146,11 @@ struct PostDetailView: View {
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 220)
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
+                                .overlay {
+                                    Color.clear
+                                        .contentShape(Rectangle())
+                                        .onTapGesture { openImageViewer(url) }
+                                }
                         } else {
                             AsyncImage(url: url) { phase in
                                 switch phase {
@@ -150,6 +159,8 @@ struct PostDetailView: View {
                                         .resizable()
                                         .scaledToFit()
                                         .clipShape(RoundedRectangle(cornerRadius: 8))
+                                        .onTapGesture { openImageViewer(url) }
+                                        .accessibilityAddTraits(.isButton)
                                 case .failure:
                                     EmptyView()
                                 default:
@@ -188,6 +199,15 @@ struct PostDetailView: View {
                     .foregroundStyle(.secondary)
             }
         }
+    }
+
+    /// 본문의 사진을 누르면 그 글의 사진들을 넘겨 볼 수 있는 전체 화면 뷰어를 연다.
+    private func openImageViewer(_ url: URL) {
+        let urls: [URL] = (detail?.blocks ?? []).compactMap {
+            if case .image(let imageURL) = $0 { return imageURL }
+            return nil
+        }
+        imageViewer = ImageViewerRequest(urls: urls, startIndex: urls.firstIndex(of: url) ?? 0)
     }
 
     private func linksSection(_ links: [URL]) -> some View {
