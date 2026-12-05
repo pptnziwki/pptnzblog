@@ -49,7 +49,7 @@ enum AttendedExporter {
 
     enum Layout {
         static let padding: CGFloat = 22
-        static let headerHeight: CGFloat = 62
+        static let headerHeight: CGFloat = 50
         static let footerHeight: CGFloat = 16
         static let sectionSpacing: CGFloat = 12
         static let rowSpacing: CGFloat = 10
@@ -230,12 +230,15 @@ struct AttendedExportPage: View {
                     .resizable()
                     .scaledToFit()
                     .frame(height: 20)
-                Text(title)
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(Color.pptnzPink)
-                Text("다녀온 공연 \(totalCount)개")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Color.pptnzInk.opacity(0.55))
+                // 모아보기의 연도 헤더와 같은 모양: 분홍 제목 옆에 작은 회색 숫자
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(title)
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(Color.pptnzPink)
+                    Text(String(totalCount))
+                        .font(.system(size: 14))
+                        .foregroundStyle(Color.pptnzInk.opacity(0.45))
+                }
             }
             Spacer()
             if pageCount > 1 {
