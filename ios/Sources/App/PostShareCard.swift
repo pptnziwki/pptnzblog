@@ -85,11 +85,6 @@ struct PostShareCard: View {
                 .scaledToFit()
                 .frame(height: 22)
 
-            // 가로(정사각 포함) 사진은 위아래 남는 공간을 나눠 가운데에 둔다.
-            if !isPortrait(photo) {
-                Spacer(minLength: 0)
-            }
-
             photoArea(photo)
 
             // 제목 없는 글("-")은 사진 카드에서는 제목 줄을 생략한다.
@@ -109,6 +104,7 @@ struct PostShareCard: View {
                     .layoutPriority(1)
             }
 
+            // 가로(정사각 포함) 사진은 로고 바로 아래에 위쪽 정렬하고, 남는 공간은 아래(푸터 위)에 둔다.
             if !isPortrait(photo) {
                 Spacer(minLength: 0)
             }
