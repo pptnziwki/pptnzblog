@@ -13,6 +13,9 @@ packages:
   SwiftSoup:
     url: https://github.com/scinfu/SwiftSoup.git
     from: 2.7.0
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk.git
+    from: 11.0.0
 
 targets:
   PPTNZBlog:
@@ -54,6 +57,8 @@ targets:
     entitlements:
       path: Sources/App/PPTNZBlog.entitlements
       properties:
+        # 원격 푸시. 배포(Archive) 서명 때는 Xcode가 production으로 바꿔준다.
+        aps-environment: development
         com.apple.security.application-groups:
           - group.com.wooyxxng.pptnzblog
     settings:
@@ -61,10 +66,13 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.wooyxxng.pptnzblog
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
+        OTHER_LDFLAGS: ["$(inherited)", "-ObjC"]
     dependencies:
       - target: PPTNZBlogWidgetExtension
         embed: true
       - package: SwiftSoup
+      - package: Firebase
+        product: FirebaseMessaging
 
   PPTNZBlogWidgetExtension:
     type: app-extension

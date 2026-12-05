@@ -25,6 +25,9 @@ jobs:
 
       - run: pip install requests beautifulsoup4
 
+      # 새 항목 비교용으로 크롤링 전 상태를 보관
+      - run: cp posts.json "$RUNNER_TEMP/before.json"
+
       - run: python crawl_pptnz_blog.py
 
       - run: python generate_share_pages.py
@@ -43,3 +46,11 @@ jobs:
             git commit --allow-empty -m "keepalive: 스케줄 워크플로 비활성화 방지"
           fi
           git push
+
+      # 데이터를 커밋/푸시한 뒤에 원격 푸시 발송. 시크릿이 없으면 아무것도 하지 않는다.
+      - name: 원격 푸시 발송
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          pip install google-auth requests
+          python send_push.py blog "$RUNNER_TEMP/before.json" posts.json

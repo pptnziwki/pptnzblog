@@ -55,6 +55,8 @@ enum BackgroundRefresh {
         // 알림이 꺼져 있어도 lastSeenID는 갱신해서, 나중에 다시 켰을 때 밀린 글이
         // 한꺼번에 알림으로 쏟아지지 않게 한다.
         guard NotificationSettings.shared.notificationsEnabled else { return }
+        // 원격 푸시를 받고 있으면 같은 글을 두 번 알리지 않는다.
+        guard !PushManager.isActive else { return }
 
         notify(newPosts: newPosts)
     }

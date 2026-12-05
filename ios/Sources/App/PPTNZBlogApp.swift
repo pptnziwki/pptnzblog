@@ -3,6 +3,8 @@ import UserNotifications
 
 @main
 struct PPTNZBlogApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
     init() {
         UNUserNotificationCenter.current().delegate = NotificationDelegate.shared
     }

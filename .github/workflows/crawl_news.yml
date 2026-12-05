@@ -27,6 +27,9 @@ jobs:
 
       - run: pip install requests beautifulsoup4
 
+      # 새 항목 비교용으로 크롤링 전 상태를 보관
+      - run: cp news.json "$RUNNER_TEMP/before.json"
+
       # 파싱 결과가 비정상이면(항목이 너무 적으면) 이 단계가 실패해서 실행이 빨간색으로 표시된다.
       # 날짜별 분리 등 지금까지 정한 규칙은 크롤러(crawl_pptnz_news.py)가 모두 적용한다.
       - name: news 탭 크롤링
@@ -43,3 +46,11 @@ jobs:
             git commit -m "update news.json"
             git push
           fi
+
+      # 데이터를 커밋/푸시한 뒤에 원격 푸시 발송. 시크릿이 없으면 아무것도 하지 않는다.
+      - name: 원격 푸시 발송
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          pip install google-auth requests
+          python send_push.py news "$RUNNER_TEMP/before.json" news.json

@@ -29,6 +29,8 @@ enum NewsNotifier {
         // 알림이 꺼져 있어도 본 것으로 처리해서, 나중에 다시 켰을 때 밀린 소식이 한꺼번에 오지 않게 한다.
         saveSeenIDs(seen.union(items.map(\.id)))
         guard NotificationSettings.shared.notificationsEnabled else { return }
+        // 원격 푸시를 받고 있으면 같은 소식을 두 번 알리지 않는다.
+        guard !PushManager.isActive else { return }
 
         notify(newItems: newItems)
     }

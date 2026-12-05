@@ -77,6 +77,7 @@ struct SettingsView: View {
                 if enabled {
                     BackgroundRefresh.requestNotificationPermissionIfNeeded()
                 }
+                PushManager.shared.syncSubscriptions()
                 Task { await DailyPostNotifier.reschedule(force: true) }
             }
             .onChange(of: notificationSettings.dailyTimes) { _, _ in

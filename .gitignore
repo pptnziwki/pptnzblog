@@ -7,3 +7,7 @@ ios/*.xcodeproj/
 ios/.build/
 ios/DerivedData/
 **/xcuserdata/
+
+# Firebase 설정 파일은 각자 로컬에만 둔다 (ios/Sources/Resources/에 넣으면 xcodegen이 포함)
+GoogleService-Info.plist
+google-services.json
