@@ -4,7 +4,7 @@
 
 # pptnz.net
 
-**페퍼톤스의 블로그와 공연 소식을 휴대폰에서 편하게 보는 앱**
+**페퍼톤스의 블로그와 공연 소식을 모바일에서 편하게 만나보세요**
 
 ![iOS](https://img.shields.io/badge/iOS-17%2B-101030?logo=apple&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-8.0%2B-7AAAAA?logo=android&logoColor=white)
@@ -21,7 +21,7 @@
 
 ## 왜 만들었나
 
-페퍼톤스 [공식 블로그](http://peppertones.host.whoisweb.net/blog)와 [홈페이지](http://peppertones.net)는 PC 화면에 맞춰진 오래된 웹사이트입니다. 휴대폰으로는 읽기 불편하고, 새 글이 올라왔는지 알려면 직접 들어가 봐야 했습니다.
+페퍼톤스 [홈페이지](http://peppertones.net)는 PC 화면에 맞춰진 오래된 웹사이트입니다. 휴대폰으로는 읽기 불편하고, 새 글이 올라왔는지 알려면 직접 들어가 봐야 했습니다.
 
 사이트를 고칠 수는 없으니, 내용을 가져와 앱에서 다시 보여주기로 했습니다. 원칙은 하나였습니다. **서버를 두지 않고, 유지비 없이 오래 돌아가게 만들 것.** 그래서 GitHub 저장소가 데이터베이스 역할을 하고, GitHub Actions가 크롤러를 돌립니다.
 
