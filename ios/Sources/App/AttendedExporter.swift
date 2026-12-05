@@ -29,15 +29,20 @@ enum AttendedExporter {
         let years = items.map(\.year)
         guard let first = years.min(), let last = years.max() else { return [] }
         let title = first == last ? String(first) : "\(String(first)) ~ \(String(last))"
-        return [Group(title: title, items: items)]
+        return [Group(title: title, items: oldestFirst(items))]
     }
 
-    /// 선택한 연도마다 하나의 묶음. 최신 연도가 먼저.
+    /// 선택한 연도마다 하나의 묶음. 오래된 연도가 먼저.
     static func yearGroups(_ items: [NewsItem], years: Set<Int>) -> [Group] {
-        years.sorted(by: >).compactMap { year in
+        years.sorted().compactMap { year in
             let matched = items.filter { $0.year == year }
-            return matched.isEmpty ? nil : Group(title: String(year), items: matched)
+            return matched.isEmpty ? nil : Group(title: String(year), items: oldestFirst(matched))
         }
+    }
+
+    /// 화면의 모아보기는 최신순이지만, 저장 이미지는 오래된 공연(1월)부터 읽히게 한다.
+    private static func oldestFirst(_ items: [NewsItem]) -> [NewsItem] {
+        items.sorted { $0.sortKey < $1.sortKey }
     }
 
     static func imageCount(_ groups: [Group], format: Format) -> Int {
@@ -161,9 +166,12 @@ enum AttendedExporter {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else { return .denied }
         do {
+            let now = Date()
             try await PHPhotoLibrary.shared().performChanges {
-                for image in images {
-                    PHAssetChangeRequest.creationRequestForAsset(from: image)
+                // 사진 앱에서도 1페이지(오래된 공연)가 앞에 오도록 생성 시각을 순서대로 준다.
+                for (index, image) in images.enumerated() {
+                    PHAssetChangeRequest.creationRequestForAsset(from: image).creationDate =
+                        now.addingTimeInterval(TimeInterval(index - images.count))
                 }
             }
             return .saved(images.count)
