@@ -77,7 +77,7 @@ struct PostShareCard: View {
         }
     }
 
-    /// 사진 + 글 카드. 글(최대 6줄)이 필요한 만큼 차지하고 남는 공간을 사진이 채운다.
+    /// 사진 + 글 카드. 글(최대 6줄)은 필요한 만큼 차지하고, 사진은 방향에 따라 배치한다.
     private func photoContent(_ photo: UIImage) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Image("Logo")
@@ -85,13 +85,12 @@ struct PostShareCard: View {
                 .scaledToFit()
                 .frame(height: 22)
 
-            Color.clear
-                .overlay {
-                    Image(uiImage: photo)
-                        .resizable()
-                        .scaledToFill()
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 16))
+            // 가로(정사각 포함) 사진은 위아래 남는 공간을 나눠 가운데에 둔다.
+            if !isPortrait(photo) {
+                Spacer(minLength: 0)
+            }
+
+            photoArea(photo)
 
             // 제목 없는 글("-")은 사진 카드에서는 제목 줄을 생략한다.
             if post.title != "-" {
@@ -110,7 +109,35 @@ struct PostShareCard: View {
                     .layoutPriority(1)
             }
 
+            if !isPortrait(photo) {
+                Spacer(minLength: 0)
+            }
+
             footer
+        }
+    }
+
+    private func isPortrait(_ photo: UIImage) -> Bool {
+        photo.size.height > photo.size.width
+    }
+
+    /// 세로 사진은 남는 공간을 꽉 채우도록 잘라 담고,
+    /// 가로(정사각 포함) 사진은 잘리지 않게 원래 비율 그대로 담는다.
+    @ViewBuilder
+    private func photoArea(_ photo: UIImage) -> some View {
+        if isPortrait(photo) {
+            Color.clear
+                .overlay {
+                    Image(uiImage: photo)
+                        .resizable()
+                        .scaledToFill()
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+        } else {
+            Image(uiImage: photo)
+                .resizable()
+                .scaledToFit()
+                .clipShape(RoundedRectangle(cornerRadius: 16))
         }
     }
 
