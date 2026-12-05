@@ -2,15 +2,54 @@ import Photos
 import SwiftUI
 import UIKit
 
-/// 다녀온 공연 목록을 3:4 비율 이미지로 내보낸다.
-/// 한 장에 다 들어가지 않으면 여러 장으로 나눠서 만든다.
+/// 다녀온 공연 목록을 이미지로 내보낸다.
+/// - 범위: 전체(제목 "2021 ~ 2026") 또는 연도별(연도마다 따로, 제목 "2026")
+/// - 형식: 3:4 비율 여러 장, 또는 길게 이어붙인 한 장
 enum AttendedExporter {
     /// 한 장의 논리 크기(3:4). 3배 스케일로 렌더링해서 1080x1440 이미지가 된다.
     static let pageSize = CGSize(width: 360, height: 480)
+    /// 길게 이어붙인 이미지의 최대 세로 픽셀. 넘으면 해상도를 낮춰서 메모리 초과를 막는다.
+    private static let maxLongImagePixels: CGFloat = 16000
+
+    enum Format: String, CaseIterable, Identifiable {
+        case pages = "3:4 여러 장"
+        case long = "한 장으로 이어서"
+
+        var id: String { rawValue }
+    }
+
+    /// 제목 하나로 묶여 내보내는 단위.
+    struct Group {
+        let title: String
+        let items: [NewsItem]
+    }
+
+    /// 전체를 하나의 묶음으로. 제목은 "처음 연도 ~ 마지막 연도".
+    static func allGroup(_ items: [NewsItem]) -> [Group] {
+        let years = items.map(\.year)
+        guard let first = years.min(), let last = years.max() else { return [] }
+        let title = first == last ? String(first) : "\(String(first)) ~ \(String(last))"
+        return [Group(title: title, items: items)]
+    }
+
+    /// 선택한 연도마다 하나의 묶음. 최신 연도가 먼저.
+    static func yearGroups(_ items: [NewsItem], years: Set<Int>) -> [Group] {
+        years.sorted(by: >).compactMap { year in
+            let matched = items.filter { $0.year == year }
+            return matched.isEmpty ? nil : Group(title: String(year), items: matched)
+        }
+    }
+
+    static func imageCount(_ groups: [Group], format: Format) -> Int {
+        switch format {
+        case .pages: return groups.reduce(0) { $0 + paginate($1.items).count }
+        case .long: return groups.count
+        }
+    }
 
     enum Layout {
         static let padding: CGFloat = 22
-        static let headerHeight: CGFloat = 40
+        static let headerHeight: CGFloat = 62
         static let footerHeight: CGFloat = 16
         static let sectionSpacing: CGFloat = 12
         static let rowSpacing: CGFloat = 10
@@ -69,20 +108,43 @@ enum AttendedExporter {
     // MARK: - 렌더링
 
     @MainActor
-    static func renderImages(items: [NewsItem]) -> [UIImage] {
-        let pages = paginate(items)
-        return pages.enumerated().compactMap { index, pageItems in
-            let renderer = ImageRenderer(
-                content: AttendedExportPage(
-                    items: pageItems,
-                    totalCount: items.count,
-                    page: index + 1,
-                    pageCount: pages.count
+    static func renderImages(groups: [Group], format: Format) -> [UIImage] {
+        groups.flatMap { group -> [UIImage] in
+            switch format {
+            case .pages:
+                let pages = paginate(group.items)
+                return pages.enumerated().compactMap { index, pageItems in
+                    render(
+                        AttendedExportPage(
+                            title: group.title, items: pageItems, totalCount: group.items.count,
+                            page: index + 1, pageCount: pages.count, isLong: false
+                        ),
+                        scale: 3
+                    )
+                }
+            case .long:
+                let estimatedHeight = longHeight(of: group.items)
+                let page = AttendedExportPage(
+                    title: group.title, items: group.items, totalCount: group.items.count,
+                    page: 1, pageCount: 1, isLong: true
                 )
-            )
-            renderer.scale = 3
-            return renderer.uiImage
+                return [render(page, scale: min(3, maxLongImagePixels / estimatedHeight))].compactMap { $0 }
+            }
         }
+    }
+
+    @MainActor
+    private static func render(_ page: AttendedExportPage, scale: CGFloat) -> UIImage? {
+        let renderer = ImageRenderer(content: page)
+        renderer.scale = scale
+        return renderer.uiImage
+    }
+
+    /// 한 장으로 이어붙였을 때의 대략적인 높이.
+    private static func longHeight(of items: [NewsItem]) -> CGFloat {
+        let rows = items.reduce(0) { $0 + rowHeight(for: $1) + Layout.rowSpacing }
+        let chrome = Layout.padding * 2 + Layout.headerHeight + Layout.footerHeight + Layout.sectionSpacing * 2
+        return max(pageSize.height, rows + chrome)
     }
 
     // MARK: - 사진 앱에 저장
@@ -113,10 +175,14 @@ enum AttendedExporter {
 
 /// 내보내기 이미지 한 장. 실제 화면에는 쓰이지 않고 `ImageRenderer`로만 그린다.
 struct AttendedExportPage: View {
+    let title: String
     let items: [NewsItem]
+    /// 이 묶음(전체 또는 한 연도)의 공연 수.
     let totalCount: Int
     let page: Int
     let pageCount: Int
+    /// 참이면 항목 수만큼 길어지는 한 장, 거짓이면 3:4 고정 크기.
+    let isLong: Bool
 
     private typealias Layout = AttendedExporter.Layout
 
@@ -141,13 +207,19 @@ struct AttendedExportPage: View {
                     }
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: Layout.bodyHeight, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: isLong ? nil : Layout.bodyHeight, alignment: .topLeading)
 
             footer
                 .frame(height: Layout.footerHeight)
         }
         .padding(Layout.padding)
-        .frame(width: AttendedExporter.pageSize.width, height: AttendedExporter.pageSize.height, alignment: .topLeading)
+        .frame(width: AttendedExporter.pageSize.width)
+        .frame(
+            minHeight: AttendedExporter.pageSize.height,
+            maxHeight: isLong ? nil : AttendedExporter.pageSize.height,
+            alignment: .top
+        )
+        .fixedSize(horizontal: false, vertical: true)
         .background(Color.pptnzBackground)
     }
 
@@ -158,9 +230,12 @@ struct AttendedExportPage: View {
                     .resizable()
                     .scaledToFit()
                     .frame(height: 20)
-                Text("다녀온 공연 \(totalCount)")
-                    .font(.system(size: 16, weight: .bold))
+                Text(title)
+                    .font(.system(size: 20, weight: .bold))
                     .foregroundStyle(Color.pptnzPink)
+                Text("다녀온 공연 \(totalCount)개")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.pptnzInk.opacity(0.55))
             }
             Spacer()
             if pageCount > 1 {
