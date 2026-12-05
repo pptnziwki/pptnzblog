@@ -13,13 +13,13 @@ enum ShareParagraphExtractor {
     }
 }
 
-/// 스토리 카드를 만드는 시트: 위에는 실제로 공유될 카드 미리보기, 아래에는 사진 1장 선택과 글 구간 선택.
+/// 스토리 카드를 만드는 시트: 위에는 실제로 공유될 카드 미리보기, 아래에는 사진 1장 선택과 문단 선택.
 ///
 /// - 사진이 있는 글: 사진 + (선택한) 글을 조합한 카드. 사진을 다시 탭하면 빼고 글만 담을 수 있다.
-/// - 사진이 없는 글: 기존처럼 구간을 골라 글 카드를 만든다.
+/// - 사진이 없는 글: 문단을 골라 글 카드를 만든다.
 ///
-/// 구간 선택은 스포티파이 가사 공유처럼, 문단을 탭하면 시작점이 되고 다른 문단을 이어서 탭하면
-/// 그 사이 구간 전체가 선택된다. 선택된 문단을 다시 탭하면 선택이 풀린다.
+/// 문단은 원하는 것만 골라 담는다. 탭할 때마다 해당 문단 하나만 선택/해제되고,
+/// 카드에는 고른 순서와 상관없이 원문 순서대로 들어간다.
 struct ShareComposerView: View {
     let post: Post
     let paragraphs: [String]
@@ -28,8 +28,7 @@ struct ShareComposerView: View {
     let onConfirm: (String, UIImage?) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var anchorIndex: Int?
-    @State private var selectedRange: ClosedRange<Int>?
+    @State private var selectedParagraphs: Set<Int> = []
     @State private var photoIndex: Int?
     @State private var loadedPhotos: [URL: UIImage] = [:]
     @State private var photoLoadFailed = false
@@ -54,8 +53,10 @@ struct ShareComposerView: View {
     }
 
     private var selectedText: String {
-        guard let selectedRange else { return "" }
-        var text = paragraphs[selectedRange].joined(separator: "\n\n")
+        var text = selectedParagraphs.sorted()
+            .filter { paragraphs.indices.contains($0) }
+            .map { paragraphs[$0] }
+            .joined(separator: "\n\n")
         if text.count > Self.cardTextLimit {
             let cutoff = text.index(text.startIndex, offsetBy: Self.cardTextLimit)
             text = String(text[..<cutoff]) + "…"
@@ -63,9 +64,9 @@ struct ShareComposerView: View {
         return text
     }
 
-    /// 사진을 골랐다면 사진이 다 불러와져야, 아니라면 글 구간을 골라야 공유할 수 있다.
+    /// 사진을 골랐다면 사진이 다 불러와져야, 아니라면 문단을 골라야 공유할 수 있다.
     private var canShare: Bool {
-        selectedPhotoURL != nil ? selectedPhoto != nil : selectedRange != nil
+        selectedPhotoURL != nil ? selectedPhoto != nil : !selectedParagraphs.isEmpty
     }
 
     var body: some View {
@@ -139,8 +140,8 @@ struct ShareComposerView: View {
 
     /// 아직 아무것도 고르지 않은 글 카드에는 안내 문구를 보여준다. (공유 버튼은 비활성 상태)
     private var previewText: String {
-        if selectedRange == nil && selectedPhotoURL == nil {
-            return "아래에서 담고 싶은 구간을 선택해 주세요."
+        if selectedParagraphs.isEmpty && selectedPhotoURL == nil {
+            return "아래에서 담고 싶은 문단을 선택해 주세요."
         }
         return selectedText
     }
@@ -205,11 +206,11 @@ struct ShareComposerView: View {
         }
     }
 
-    // MARK: - 구간 선택
+    // MARK: - 문단 선택
 
     private var textPicker: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("구간 선택")
+            Text("문단 선택")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.pptnzInk)
             if selectedPhotoURL != nil {
@@ -229,32 +230,21 @@ struct ShareComposerView: View {
                                 .fill(isSelected(index) ? Color.pptnzPink.opacity(0.35) : Color.pptnzPink.opacity(0.08))
                         )
                         .onTapGesture { select(index) }
+                        .accessibilityAddTraits(isSelected(index) ? [.isButton, .isSelected] : .isButton)
                 }
             }
         }
     }
 
     private func isSelected(_ index: Int) -> Bool {
-        selectedRange?.contains(index) ?? false
+        selectedParagraphs.contains(index)
     }
 
     private func select(_ index: Int) {
-        guard let anchor = anchorIndex else {
-            anchorIndex = index
-            selectedRange = index...index
-            return
+        if selectedParagraphs.contains(index) {
+            selectedParagraphs.remove(index)
+        } else {
+            selectedParagraphs.insert(index)
         }
-
-        if anchor == index, selectedRange == index...index {
-            // 선택된 단일 문단을 다시 탭하면 해제.
-            anchorIndex = nil
-            selectedRange = nil
-            return
-        }
-
-        let lower = min(anchor, index)
-        let upper = max(anchor, index)
-        selectedRange = lower...upper
-        anchorIndex = index
     }
 }
