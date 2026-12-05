@@ -6,6 +6,8 @@ struct PostShareCard: View {
     let post: Post
     /// 카드에 실제로 표시할 본문. 문단을 골라 공유하는 경우 post.content 대신 이 값을 쓴다.
     var displayText: String? = nil
+    /// 사진을 함께 담는 카드일 때의 사진. `ImageRenderer`는 원격 이미지를 기다리지 않으므로 미리 불러와 넘긴다.
+    var photo: UIImage? = nil
 
     private var bodyText: String { displayText ?? post.content }
 
@@ -25,49 +27,111 @@ struct PostShareCard: View {
         ZStack {
             Color.clear
 
-            VStack(alignment: .leading, spacing: 14) {
-                Image("Logo")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(height: 26)
-
-                Text(post.title)
-                    .font(.system(size: 24, weight: .bold))
-                    .foregroundStyle(Color.pptnzPink)
-                    .lineLimit(3)
-
-                Text(bodyText)
-                    .font(.system(size: 14))
-                    .foregroundStyle(Color.pptnzInk)
-                    .lineLimit(14)
-
-                Spacer(minLength: 0)
-
-                HStack {
-                    Text(post.date)
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.pptnzInk.opacity(0.6))
-                    Spacer()
-                    Text("pptnz.net")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(Color.pptnzCoral)
+            Group {
+                if let photo {
+                    photoContent(photo)
+                        .padding(20)
+                } else {
+                    textContent
+                        .padding(24)
                 }
             }
-            .padding(24)
             .frame(width: Self.cardSize.width, height: Self.cardSize.height, alignment: .topLeading)
             .background(Color.pptnzBackground)
             .clipShape(RoundedRectangle(cornerRadius: 28))
+            // 그림자가 카드 안의 사진/글자 하나하나에 번지지 않고 카드 외곽에만 생기도록 합친다.
+            .compositingGroup()
             .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
         }
         .frame(width: Self.size.width, height: Self.size.height)
+    }
+
+    private var textContent: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Image("Logo")
+                .resizable()
+                .scaledToFit()
+                .frame(height: 26)
+
+            Text(post.title)
+                .font(.system(size: 24, weight: .bold))
+                .foregroundStyle(Color.pptnzPink)
+                .lineLimit(3)
+
+            Text(bodyText)
+                .font(.system(size: 14))
+                .foregroundStyle(Color.pptnzInk)
+                .lineLimit(14)
+
+            Spacer(minLength: 0)
+
+            HStack {
+                Text(post.date)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.pptnzInk.opacity(0.6))
+                Spacer()
+                Text("pptnz.net")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Color.pptnzCoral)
+            }
+        }
+    }
+
+    /// 사진 + 글 카드. 글(최대 6줄)이 필요한 만큼 차지하고 남는 공간을 사진이 채운다.
+    private func photoContent(_ photo: UIImage) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Image("Logo")
+                .resizable()
+                .scaledToFit()
+                .frame(height: 22)
+
+            Color.clear
+                .overlay {
+                    Image(uiImage: photo)
+                        .resizable()
+                        .scaledToFill()
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+
+            // 제목 없는 글("-")은 사진 카드에서는 제목 줄을 생략한다.
+            if post.title != "-" {
+                Text(post.title)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(Color.pptnzPink)
+                    .lineLimit(2)
+                    .layoutPriority(1)
+            }
+
+            if !bodyText.isEmpty {
+                Text(bodyText)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.pptnzInk)
+                    .lineLimit(6)
+                    .layoutPriority(1)
+            }
+
+            footer
+        }
+    }
+
+    private var footer: some View {
+        HStack {
+            Text(post.date)
+                .font(.system(size: 11))
+                .foregroundStyle(Color.pptnzInk.opacity(0.6))
+            Spacer()
+            Text("pptnz.net")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(Color.pptnzCoral)
+        }
     }
 }
 
 @MainActor
 enum PostShareCardRenderer {
     /// SwiftUI 카드를 고해상도 PNG `UIImage`로 렌더링한다. 카드 밖 배경은 투명 처리된다.
-    static func render(post: Post, displayText: String? = nil) -> UIImage? {
-        let renderer = ImageRenderer(content: PostShareCard(post: post, displayText: displayText))
+    static func render(post: Post, displayText: String? = nil, photo: UIImage? = nil) -> UIImage? {
+        let renderer = ImageRenderer(content: PostShareCard(post: post, displayText: displayText, photo: photo))
         renderer.scale = 3
         renderer.isOpaque = false
         return renderer.uiImage

@@ -8,7 +8,9 @@ struct PostDetailView: View {
     @State private var loadFailed = false
     @State private var showsAllComments = false
     @State private var shareItems: [Any]?
-    @State private var showsTextPicker = false
+    @State private var showsComposer = false
+    /// 카드 만들기 시트가 닫힌 뒤에 공유할 내용. (시트가 떠 있는 동안 공유 시트를 겹쳐 띄우지 않기 위함)
+    @State private var pendingStory: (text: String, photo: UIImage?)?
     @State private var imageViewer: ImageViewerRequest?
     @ObservedObject private var bookmarks = BookmarksStore.shared
 
@@ -64,7 +66,7 @@ struct PostDetailView: View {
                     Button {
                         startInstagramShare()
                     } label: {
-                        Label("구간 선택", systemImage: "camera.viewfinder")
+                        Label("스토리 카드", systemImage: "camera.viewfinder")
                     }
                     Button {
                         shareLink()
@@ -89,30 +91,46 @@ struct PostDetailView: View {
                 ShareSheet(items: shareItems)
             }
         }
-        .sheet(isPresented: $showsTextPicker) {
-            ShareTextPickerView(
-                paragraphs: ShareParagraphExtractor.paragraphs(from: detail?.blocks ?? [])
-            ) { selectedText in
-                shareToInstagramStory(displayText: selectedText)
+        .sheet(isPresented: $showsComposer, onDismiss: sharePendingStory) {
+            ShareComposerView(
+                post: post,
+                paragraphs: ShareParagraphExtractor.paragraphs(from: detail?.blocks ?? []),
+                imageURLs: imageURLs
+            ) { text, photo in
+                pendingStory = (text, photo)
             }
         }
     }
 
-    /// 인스타그램 스토리 공유 흐름을 시작한다. 원문 파싱에 성공해 문단이 있으면
-    /// 구간 선택 시트를 먼저 띄우고, 실패/로딩 중이면 post.content 그대로 카드에 담는다.
+    /// 인스타그램 스토리 공유 흐름을 시작한다. 원문 파싱에 성공해 문단이나 사진이 있으면
+    /// 카드 만들기 시트를 먼저 띄우고, 실패/로딩 중이면 post.content 그대로 카드에 담는다.
     private func startInstagramShare() {
         let paragraphs = ShareParagraphExtractor.paragraphs(from: detail?.blocks ?? [])
-        guard !paragraphs.isEmpty else {
-            shareToInstagramStory(displayText: nil)
+        guard !paragraphs.isEmpty || !imageURLs.isEmpty else {
+            shareToInstagramStory(displayText: nil, photo: nil)
             return
         }
-        showsTextPicker = true
+        showsComposer = true
+    }
+
+    private func sharePendingStory() {
+        guard let story = pendingStory else { return }
+        pendingStory = nil
+        shareToInstagramStory(displayText: story.text, photo: story.photo)
+    }
+
+    /// 본문에 있는 사진들 (원문 순서)
+    private var imageURLs: [URL] {
+        (detail?.blocks ?? []).compactMap {
+            if case .image(let url) = $0 { return url }
+            return nil
+        }
     }
 
     /// 3:4 카드를 렌더링해 인스타그램 스토리로 바로 공유하고,
     /// 인스타그램이 없으면 카드 이미지 + 글 링크로 일반 공유 시트를 띄운다.
-    private func shareToInstagramStory(displayText: String?) {
-        guard let image = PostShareCardRenderer.render(post: post, displayText: displayText) else { return }
+    private func shareToInstagramStory(displayText: String?, photo: UIImage?) {
+        guard let image = PostShareCardRenderer.render(post: post, displayText: displayText, photo: photo) else { return }
         if InstagramStorySharer.share(image: image) { return }
 
         var items: [Any] = [image]
@@ -203,11 +221,7 @@ struct PostDetailView: View {
 
     /// 본문의 사진을 누르면 그 글의 사진들을 넘겨 볼 수 있는 전체 화면 뷰어를 연다.
     private func openImageViewer(_ url: URL) {
-        let urls: [URL] = (detail?.blocks ?? []).compactMap {
-            if case .image(let imageURL) = $0 { return imageURL }
-            return nil
-        }
-        imageViewer = ImageViewerRequest(urls: urls, startIndex: urls.firstIndex(of: url) ?? 0)
+        imageViewer = ImageViewerRequest(urls: imageURLs, startIndex: imageURLs.firstIndex(of: url) ?? 0)
     }
 
     private func linksSection(_ links: [URL]) -> some View {
