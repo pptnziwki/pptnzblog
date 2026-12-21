@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """
-peppertones.net 의 news 탭(news.htm)을 파싱해서 news.json 으로 저장하는 스크립트.
+peppertones 공식 news 페이지를 파싱해서 news.json 으로 저장하는 스크립트.
+(2026/12 부터 예전 주소 peppertones.net/news.htm 은 peppertones-news.pages.dev 로
+넘겨주기만 하는 빈 페이지가 됐다.)
 
-news.htm 은 '-tag [2026/11/1]<br>내용' 형태의 <p> 블록이 최신순으로 쭉 이어진
-정적 HTML(EUC-KR)이다. 블로그 크롤러(crawl_pptnz_blog.py)와는 완전히 별개로
+news 페이지는 '-tag [2026/11/1]<br>내용' 형태의 <p> 블록이 최신순으로 쭉 이어진
+정적 HTML(UTF-8)이다. 블로그 크롤러(crawl_pptnz_blog.py)와는 완전히 별개로
 동작하며, GitHub Actions에서 블로그 크롤링 직후에 같이 실행된다.
 
 news.json 은 앱이 raw.githubusercontent.com 으로 그대로 읽어간다.
@@ -22,7 +24,7 @@ from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
 
-NEWS_URL = "http://www.peppertones.net/news.htm"
+NEWS_URL = "https://peppertones-news.pages.dev/"
 NEWS_FILE = Path("news.json")
 USER_AGENT = "PPTNZFanWidget/1.0 (contact: wooyxxng@gmail.com)"
 
@@ -41,8 +43,11 @@ YEAR_RE = re.compile(r"\d{4}")
 def fetch_html() -> str:
     resp = requests.get(NEWS_URL, headers={"User-Agent": USER_AGENT}, timeout=20)
     resp.raise_for_status()
-    # 서버가 charset을 내려주지 않고 페이지는 EUC-KR. cp949가 상위 호환이라 특수문자(☆ 등)도 안전.
-    return resp.content.decode("cp949", errors="replace")
+    # 새 사이트는 UTF-8. 예전 news.htm 처럼 EUC-KR 로 바뀌어도 읽히도록, 실패하면 cp949(상위 호환)로 읽는다.
+    try:
+        return resp.content.decode("utf-8")
+    except UnicodeDecodeError:
+        return resp.content.decode("cp949", errors="replace")
 
 
 def normalize_tag(raw: str) -> str:
